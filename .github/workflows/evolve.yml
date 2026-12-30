@@ -1,0 +1,228 @@
+# Keeps the harness worth having as models improve: measures it against the bare model, lets Claude remove, change,
+# or add parts, and ships the result only if the benchmark and every other check agree.
+# Merging a version bump ships the change to every installation, so anything doubtful stays an open pull request.
+# To stop automatic merging, set the repository variable AUTO_MERGE to "false".
+name: Evolve
+on:
+  schedule:
+    - cron: '17 22 * * 0' # Monday 07:17 KST
+  workflow_dispatch:
+concurrency: evolve
+permissions: {}
+
+jobs:
+  # The jobs that run a model or its output have no write access to the repository.
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      relevant: ${{ steps.watch.outputs.relevant }}
+      to: ${{ steps.watch.outputs.to }}
+      result: ${{ steps.pack.outputs.result }}
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: watch
+        run: mkdir -p out && node scripts/watch.mjs --out out/report.json
+      - name: Measure the harness, and each part of it, against the bare model
+        if: steps.watch.outputs.relevant == 'true' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: |
+          npm install -g @anthropic-ai/claude-code@${{ steps.watch.outputs.to }}
+          rm -r bench/holdout # The author of a change must not see the cases kept for judging it.
+          node bench/run.mjs --variants bare,full,parts --runs 2 --out out/bench.json
+      - name: Improve the harness
+        if: steps.watch.outputs.relevant == 'true' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        env:
+          BASH_DEFAULT_TIMEOUT_MS: 1800000
+          BASH_MAX_TIMEOUT_MS: 1800000
+        run: |
+          claude -p "Follow scripts/evolve-prompt.md. The release report is out/report.json and the benchmark is out/bench.json." \
+            --model opus --max-turns 150 --permission-mode dontAsk \
+            --allowedTools "Read,Glob,Grep,Edit,Write,WebFetch(domain:code.claude.com),Bash(node --test),Bash(node bench/run.mjs *),Bash(node bench/steering.mjs *),Bash(git rm *)" \
+            > out/summary.md
+          git checkout HEAD -- bench/holdout
+      - id: pack
+        if: steps.watch.outputs.relevant == 'true' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: |
+          git add -A # out/ is in .gitignore
+          git diff --cached --binary > out/change.patch
+          files=$(git diff --cached --name-only)
+          case "$files" in
+            '') result=none ;;
+            compat.json) result=reviewed ;;
+            *) result=change ;;
+          esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.watch.outputs.relevant == 'true'
+        with: { name: evolve, path: out }
+
+  check:
+    needs: propose
+    if: needs.propose.outputs.result == 'change'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: evolve, path: out }
+      - run: git apply --index out/change.patch
+      - run: node --test
+      - name: The tests from before the change must pass too
+        run: git checkout HEAD -- test && node --test
+      - name: A shipped change needs a new version
+        run: |
+          for dir in plugins/*/; do
+            git diff --cached --quiet -- "$dir" && continue
+            git diff --cached -- "${dir}.claude-plugin/plugin.json" | grep -q '^+ *"version"' || { echo "::error::$dir changed without a new version"; exit 1; }
+          done
+
+  judge:
+    needs: propose
+    if: needs.propose.outputs.result == 'change'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: evolve, path: out }
+      - run: |
+          npm install -g @anthropic-ai/claude-code@${{ needs.propose.outputs.to }}
+          git show HEAD:scripts/review-prompt.md > "$RUNNER_TEMP/review-prompt.md"
+          git apply --index out/change.patch
+          for dir in . plugins/*/; do claude plugin validate --strict "$dir"; done
+      - name: Independent review
+        run: |
+          claude -p "$(cat "$RUNNER_TEMP/review-prompt.md")
+
+          Diff: out/change.patch. Release report: out/report.json." \
+            --model opus --max-turns 40 --permission-mode dontAsk --setting-sources user \
+            --allowedTools "Read,Glob,Grep,WebFetch(domain:code.claude.com)" | tee review.md
+          tail -n 1 review.md | grep -qx 'VERDICT: APPROVE'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: review, path: review.md, if-no-files-found: ignore }
+
+  # The old and the new harness do the same tasks, including the ones the author of the change never saw.
+  bench:
+    needs: propose
+    if: needs.propose.outputs.result == 'change'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: evolve, path: out }
+      - name: Compare
+        run: |
+          npm install -g @anthropic-ai/claude-code@${{ needs.propose.outputs.to }}
+          cp -R plugins/dotclaude "$RUNNER_TEMP/old"
+          git apply --index out/change.patch
+          node bench/run.mjs --variants "$RUNNER_TEMP/old,full" --runs 3 --out bench.json
+          node bench/gate.mjs bench.json --base "$RUNNER_TEMP/old" --new full \
+            --base-text "$(node bench/steering.mjs "$RUNNER_TEMP/old")" --new-text "$(node bench/steering.mjs plugins/dotclaude)" > gate.md || failed=1
+          cat gate.md
+          node -e 'const { summary } = JSON.parse(require("fs").readFileSync("bench.json", "utf8")); const [a, b] = Object.values(summary);
+            console.log(["", "| | 이전 | 변경 후 |", "|---|---|---|", `| 점수 | ${a.score} | ${b.score} |`, `| 과제당 비용 | $${a.cost} | $${b.cost} |`,
+              ...Object.keys(b.cases).map((k) => `| ${k} | ${a.cases[k].score} | ${b.cases[k].score} |`)].join("\n"))' >> gate.md
+          exit "${failed:-0}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: bench, path: gate.md, if-no-files-found: ignore }
+
+  publish:
+    needs: [propose, check, judge, bench]
+    if: always() && needs.propose.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TO: ${{ needs.propose.outputs.to }}
+      RESULT: ${{ needs.propose.outputs.result }}
+      PASSED: ${{ needs.propose.result == 'success' && needs.check.result == 'success' && needs.judge.result == 'success' && needs.bench.result == 'success' }}
+      AUTO_MERGE: ${{ vars.AUTO_MERGE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: Commit the change
+        if: env.RESULT == 'change' || env.RESULT == 'reviewed'
+        run: |
+          git apply --index artifacts/evolve/change.patch
+          outside=$(git diff --cached --name-only | grep -vE '^(plugins/|test/|bench/cases/|README\.md$|compat\.json$)' || true)
+          if [ -n "$outside" ]; then echo "::error::Refusing files outside the allowed paths: $outside"; exit 1; fi
+          rewritten=$(git diff --cached --name-only --diff-filter=a -- bench)
+          if [ -n "$rewritten" ]; then echo "::error::Benchmark cases may be added, not changed: $rewritten"; exit 1; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "Follow Claude Code $TO"
+      - name: Nothing to change, so only record the reviewed version
+        if: env.RESULT == 'reviewed'
+        run: git push origin HEAD:main
+      - name: Open the pull request, and merge it if every check passed
+        if: env.RESULT == 'change'
+        run: |
+          {
+            cat artifacts/evolve/summary.md
+            if [ -f artifacts/review/review.md ]; then printf '\n---\n\n## 독립 검토\n\n'; cat artifacts/review/review.md; fi
+            if [ -f artifacts/bench/gate.md ]; then printf '\n---\n\n## 벤치마크\n\n'; cat artifacts/bench/gate.md; fi
+            if [ "$PASSED" != true ]; then
+              printf '\n---\n\n자동으로 합치지 않았다. 통과하지 못한 검사는 [실행 기록](%s)에 있다.\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            fi
+          } > body.md
+          git push --force origin HEAD:refs/heads/evolve
+          if [ -n "$(gh pr list --head evolve --state open --json number --jq '.[].number')" ]; then
+            gh pr edit evolve --title "Follow Claude Code $TO" --body-file body.md
+          else
+            gh pr create --head evolve --base main --title "Follow Claude Code $TO" --body-file body.md
+          fi
+          if [ "$PASSED" = true ] && [ "$AUTO_MERGE" != false ]; then
+            gh pr merge evolve --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"
+          fi
+      - name: Without a Claude token, file the report as an issue
+        if: env.RESULT == ''
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("artifacts/evolve/report.json", "utf8"));
+            const line = (c) => `- ${c.breaking ? "**확인 필요** " : ""}${c.version}: ${c.text}`;
+            console.log([`Claude Code ${r.from} → ${r.to}`, "", `새 모델: ${r.newModels.join(", ") || "없음"}`, "",
+              ...r.changes.sort((a, b) => b.breaking - a.breaking).slice(0, 80).map(line), "",
+              "자동 수정이 실행되지 않았다. 저장소를 연 Claude Code에서 `/dotclaude:evolve`를 실행하면 반영할 수 있다."].join("\n"));
+          ' > issue.md
+          title="Claude Code 변경 검토"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then gh issue edit "$number" --body-file issue.md
+          else gh issue create --title "$title" --body-file issue.md; fi

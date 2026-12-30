@@ -1,0 +1,17 @@
+{
+  "name": "dotclaude",
+  "description": "Personal Claude Code harness that updates itself and follows new releases",
+  "owner": { "name": "leonardo204" },
+  "plugins": [
+    {
+      "name": "dotclaude",
+      "source": "./plugins/dotclaude",
+      "description": "A harness that learns from your corrections, picks up where you left off, and drops whatever the current model no longer needs"
+    },
+    {
+      "name": "dotclaude-research",
+      "source": "./plugins/dotclaude-research",
+      "description": "Scoped multi-source research (optional)"
+    }
+  ]
+}

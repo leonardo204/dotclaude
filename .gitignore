@@ -1,24 +1,11 @@
-# OS
 .DS_Store
-
-# Node
 node_modules/
-
-# Claude Code runtime
-.claude/db/context.db
-.claude/db/context.db-wal
-.claude/db/context.db-shm
-.claude/.ctx_state
-.claude/.backup-*
-.claude/.ralph_state
-.claude/.hud_cache
-.claude/.hook_feedback
-.claude/.project_root
-
-# Playwright browser state
 browser-state-*.json
-browser-state-*-fingerprint.json
-
-# Testbed
 testbed/
-.claude/.cost_state
+out/
+plugins/*/evals/results/
+
+# Local leftovers of v1
+/.claude/
+/global/
+/project-local/
