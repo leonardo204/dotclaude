@@ -13,6 +13,8 @@ const V1_FILES = [
   ...['architect', 'debugger', 'planner', 'ralph', 'reviewer', 'test-engineer', 'verifier'].map((n) => `agents/${n}.md`),
   '.ctx_state', '.ralph_state', '.hud_cache', '.hook_feedback', '.project_root', '.cost_state', '.dotclaude-version', '.dotclaude-manifest.json',
 ];
+// By name: people also gave commands of their own the dotclaude- prefix.
+const V1_COMMANDS = ['commit', 'discover', 'help', 'implement', 'init', 'messenger', 'migration', 'reportdb', 'statusline', 'tellme', 'update'].map((n) => `commands/dotclaude-${n}.md`);
 // v1 put no agents, skills, or workflows in ~/.claude, so any found there belong to the user.
 const V1_GLOBAL_FILES = [
   'dist/hooks', 'dist/hud', 'dist/messenger', 'dist/shared', 'bin/apply-manifest.mjs', 'scripts/messenger.sh', 'scripts/context-monitor.mjs',
@@ -20,7 +22,7 @@ const V1_GLOBAL_FILES = [
   '.hud_cost_cache.json', '.hud_cost_parse', '.hud_cost.lock', '.ctx_state', '.dotclaude-version', '.dotclaude-installed', '.dotclaude-manifest.json',
 ];
 // Instructions v1 wrote into CLAUDE.md. They are mixed with the user's own, so they are reported, never removed here.
-const V1_TEXT = /dotclaude-|live-set|decision-add|<remember|context\.db|helper\.sh|(ref-docs|claude)\/(agent-delegation|context-db|context-monitor|conventions|hooks|sdd|setup)\.md|\/spec-guard|planner → architect/i;
+const V1_TEXT = /dotclaude-(commit|discover|help|implement|init|messenger|migration|reportdb|statusline|tellme|update)|live-set|decision-add|<remember|context\.db|helper\.sh|(ref-docs|claude)\/(agent-delegation|context-db|context-monitor|conventions|hooks|sdd|setup)\.md|\/spec-guard|planner → architect/i;
 const V1_COMMAND = /dist\/(hooks\/bridge|hud\/(fetcher|statusline)|messenger\/cli)\.js|scripts\/messenger\.sh|scripts\/context-monitor\.mjs/;
 const SKIP = new Set(['node_modules', '.git', 'Library', '.venv', 'venv', 'dist', 'build', 'target']);
 
@@ -59,9 +61,7 @@ function clean(project, apply) {
   const base = join(project, '.claude');
   if (!isV1(project)) { console.log(`${project}: no dotclaude v1 files`); return; }
 
-  const commands = existsSync(join(base, 'commands'))
-    ? readdirSync(join(base, 'commands')).filter((n) => /^dotclaude-.*\.md$/.test(n)).map((n) => `commands/${n}`) : [];
-  const files = [...(isHome(project) ? V1_GLOBAL_FILES : V1_FILES), ...commands].filter((f) => existsSync(join(base, f)));
+  const files = [...(isHome(project) ? V1_GLOBAL_FILES : V1_FILES), ...V1_COMMANDS].filter((f) => existsSync(join(base, f)));
   // Parse every settings file before touching anything, so that a broken one stops the run early.
   const settings = ['settings.json', 'settings.local.json'].filter((n) => existsSync(join(base, n))).map((name) => {
     try { return { name, ...withoutV1Hooks(JSON.parse(readFileSync(join(base, name), 'utf8'))) }; }

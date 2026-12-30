@@ -1,5 +1,9 @@
 # 변경 기록
 
+## 2.0.4
+
+- `/dotclaude:doctor`가 `dotclaude-`로 시작하지만 직접 만든 명령까지 옮기던 문제를 고쳤다. 이미 정리했다면 `.claude/.dotclaude-v1-backup/commands/`에서 되돌릴 수 있다.
+
 ## 2.0.3
 
 - `/dotclaude:doctor`가 `CLAUDE.md`의 v1 문서 링크를 빠짐없이 찾는다.
