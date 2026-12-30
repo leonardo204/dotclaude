@@ -184,12 +184,17 @@ jobs:
       AUTO_MERGE: ${{ vars.AUTO_MERGE }}
     steps:
       - uses: actions/checkout@v7
+        with: { ref: main, fetch-depth: 0 } # main may have moved while the checks ran.
       - uses: actions/download-artifact@v8
         with: { path: artifacts }
       - name: Commit the change
         if: env.RESULT == 'change' || env.RESULT == 'reviewed'
         run: |
-          git apply --index artifacts/evolve/change.patch
+          if [ -n "$(git diff --name-only "$GITHUB_SHA" HEAD -- plugins test bench)" ]; then
+            echo "main changed under the checks, so a person has to merge this."
+            echo "MOVED=true" >> "$GITHUB_ENV"
+          fi
+          git apply --index --3way artifacts/evolve/change.patch
           outside=$(git diff --cached --name-only | grep -vE '^(plugins/|test/|bench/cases/|README(\.en)?\.md$|compat\.json$)' || true)
           if [ -n "$outside" ]; then echo "::error::Refusing files outside the allowed paths: $outside"; exit 1; fi
           rewritten=$(git diff --cached --name-only --diff-filter=a -- bench)
@@ -207,6 +212,7 @@ jobs:
             cat artifacts/evolve/summary.md
             if [ -f artifacts/review/review.md ]; then printf '\n---\n\n## 독립 검토\n\n'; cat artifacts/review/review.md; fi
             if [ -f artifacts/bench/gate.md ]; then printf '\n---\n\n## 벤치마크\n\n'; cat artifacts/bench/gate.md; fi
+            if [ "${MOVED:-}" = true ]; then printf '\n---\n\n검사하는 동안 `main`이 바뀌어 자동으로 합치지 않았다.\n'; fi
             if [ "$PASSED" != true ]; then
               printf '\n---\n\n자동으로 합치지 않았다. 통과하지 못한 검사는 [실행 기록](%s)에 있다.\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             fi
@@ -217,7 +223,7 @@ jobs:
           else
             gh pr create --head evolve --base main --title "Follow Claude Code $TO" --body-file body.md
           fi
-          if [ "$PASSED" = true ] && [ "$AUTO_MERGE" != false ]; then
+          if [ "$PASSED" = true ] && [ "${MOVED:-}" != true ] && [ "$AUTO_MERGE" != false ]; then
             gh pr merge evolve --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)"
           fi
       - name: Without a Claude token, file the report as an issue
