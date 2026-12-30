@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 const V1_FILES = [
   'dist/hooks', 'dist/hud', 'dist/messenger', 'dist/shared',
   'db/context.db', 'db/context.db-wal', 'db/context.db-shm', 'db/helper.sh', 'db/init.sql',
-  'scripts/messenger.sh', 'workflows/dotclaude-implement.js', 'skills/spec-guard',
+  'scripts/messenger.sh', 'scripts/context-monitor.mjs', 'workflows/dotclaude-implement.js', 'skills/spec-guard',
   ...['architect', 'debugger', 'planner', 'ralph', 'reviewer', 'test-engineer', 'verifier'].map((n) => `agents/${n}.md`),
   '.ctx_state', '.ralph_state', '.hud_cache', '.hook_feedback', '.project_root', '.cost_state', '.dotclaude-version', '.dotclaude-manifest.json',
 ];
@@ -20,7 +20,7 @@ const V1_GLOBAL_FILES = [
   '.hud_cost_cache.json', '.hud_cost_parse', '.hud_cost.lock', '.ctx_state', '.dotclaude-version', '.dotclaude-installed', '.dotclaude-manifest.json',
 ];
 // Instructions v1 wrote into CLAUDE.md. They are mixed with the user's own, so they are reported, never removed here.
-const V1_TEXT = /dotclaude-|live-set|decision-add|<remember|context\.db|helper\.sh|ref-docs\/(agent-delegation|context-db|context-monitor|conventions|hooks|sdd|setup)\.md|planner → architect/;
+const V1_TEXT = /dotclaude-|live-set|decision-add|<remember|context\.db|helper\.sh|(ref-docs|claude)\/(agent-delegation|context-db|context-monitor|conventions|hooks|sdd|setup)\.md|\/spec-guard|planner → architect/i;
 const V1_COMMAND = /dist\/(hooks\/bridge|hud\/(fetcher|statusline)|messenger\/cli)\.js|scripts\/messenger\.sh|scripts\/context-monitor\.mjs/;
 const SKIP = new Set(['node_modules', '.git', 'Library', '.venv', 'venv', 'dist', 'build', 'target']);
 

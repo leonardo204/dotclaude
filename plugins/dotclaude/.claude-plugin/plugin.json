@@ -1,6 +1,6 @@
 {
   "name": "dotclaude",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "A harness that learns from your corrections, picks up where you left off, and drops whatever the current model no longer needs",
   "author": { "name": "leonardo204" },
   "license": "MIT",

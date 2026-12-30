@@ -104,10 +104,10 @@ test('legacy cleans the home folder without touching the user\'s own agents, and
   put(join(base, 'agents/reviewer.md'), 'mine');
   put(join(base, 'commands/dotclaude-init.md'));
   put(join(base, 'commands/mine.md'));
-  put(join(base, 'CLAUDE.md'), 'Reply in Korean.\n- Start: `live-set current_task`\n');
+  put(join(base, 'CLAUDE.md'), 'Reply in Korean.\n- Start: `live-set current_task`\n- [Hooks](Ref-docs/claude/hooks.md)\n');
   put(join(base, 'settings.json'), JSON.stringify({ model: 'opus', hooks: { Stop: [{ hooks: [{ command: 'node "$HOME/.claude/dist/hooks/bridge.js"' }] }] } }));
   const run = (...args) => spawnSync(process.execPath, [join(ROOT, LEGACY), ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
-  assert.match(run('clean', home).stdout, /review .*CLAUDE\.md: v1 instructions on lines 2 /);
+  assert.match(run('clean', home).stdout, /review .*CLAUDE\.md: v1 instructions on lines 2, 3 /);
   assert.equal(run('clean', home, '--apply').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(join(base, 'settings.json'), 'utf8')), { model: 'opus' });
   for (const kept of ['agents/reviewer.md', 'commands/mine.md', 'CLAUDE.md']) assert.ok(existsSync(join(base, kept)), kept);
