@@ -23,10 +23,11 @@ What only the harness can know or do is outside this contest: learned rules, pic
 
 ## Limits
 
-- Edit only `plugins/`, `test/`, `README.md`, and `compat.json`, and add files under `bench/cases/`. Do not weaken or delete a test to make it pass; a test for something you removed goes with it.
+- Edit only `plugins/`, `test/`, `README.md`, `README.en.md`, and `compat.json`, and add files under `bench/cases/`. Do not weaken or delete a test to make it pass; a test for something you removed goes with it.
 - Use model aliases (`sonnet`, `opus`) or no model at all; never write a versioned model ID in `plugins/`.
 - Set `claudeCode` in `compat.json` to the release report's `to`, and add its `newModels` to `models`.
 - If you changed a plugin, raise its version (patch for fixes, minor for new behavior) and add an entry at the top of `plugins/dotclaude/CHANGELOG.md`, in Korean, for the person using it.
+- If the change affects something the READMEs describe, update both, following the writing rules in `CLAUDE.md`.
 - Run `node --test`.
 
 Your change then faces checks you do not control: the old and new harness compete on these cases and on others you cannot see. Instructions may grow only if the score does. If it passes, it ships to every installation without a person looking at it, so leave out what is doubtful and say so. Changing nothing but `compat.json` is a good result when the numbers call for nothing.

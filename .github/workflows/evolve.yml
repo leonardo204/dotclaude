@@ -187,7 +187,7 @@ jobs:
         if: env.RESULT == 'change' || env.RESULT == 'reviewed'
         run: |
           git apply --index artifacts/evolve/change.patch
-          outside=$(git diff --cached --name-only | grep -vE '^(plugins/|test/|bench/cases/|README\.md$|compat\.json$)' || true)
+          outside=$(git diff --cached --name-only | grep -vE '^(plugins/|test/|bench/cases/|README(\.en)?\.md$|compat\.json$)' || true)
           if [ -n "$outside" ]; then echo "::error::Refusing files outside the allowed paths: $outside"; exit 1; fi
           rewritten=$(git diff --cached --name-only --diff-filter=a -- bench)
           if [ -n "$rewritten" ]; then echo "::error::Benchmark cases may be added, not changed: $rewritten"; exit 1; fi
