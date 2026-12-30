@@ -92,3 +92,25 @@ test('legacy clean touches nothing when a settings file is broken', () => {
   assert.ok(existsSync(join(base, 'agents/ralph.md')));
   assert.ok(!existsSync(join(base, '.dotclaude-v1-backup')));
 });
+
+test('legacy cleans the home folder without touching the user\'s own agents, and reports v1 text in CLAUDE.md', () => {
+  const home = temp();
+  const base = join(home, '.claude');
+  put(join(base, '.dotclaude-installed'));
+  put(join(base, 'dist/hooks/bridge.js'));
+  put(join(base, 'messenger.json'), '{}');
+  put(join(base, 'agents/reviewer.md'), 'mine');
+  put(join(base, 'commands/dotclaude-init.md'));
+  put(join(base, 'commands/mine.md'));
+  put(join(base, 'CLAUDE.md'), 'Reply in Korean.\n- Start: `live-set current_task`\n');
+  put(join(base, 'settings.json'), JSON.stringify({ model: 'opus', hooks: { Stop: [{ hooks: [{ command: 'node "$HOME/.claude/dist/hooks/bridge.js"' }] }] } }));
+  const run = (...args) => spawnSync(process.execPath, [join(ROOT, LEGACY), ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+  assert.match(run('clean', home).stdout, /review .*CLAUDE\.md: v1 instructions on lines 2 /);
+  assert.equal(run('clean', home, '--apply').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(base, 'settings.json'), 'utf8')), { model: 'opus' });
+  for (const kept of ['agents/reviewer.md', 'commands/mine.md', 'CLAUDE.md']) assert.ok(existsSync(join(base, kept)), kept);
+  for (const moved of ['dist/hooks', 'messenger.json', 'commands/dotclaude-init.md', '.dotclaude-installed']) {
+    assert.ok(!existsSync(join(base, moved)) && existsSync(join(base, '.dotclaude-v1-backup', moved)), moved);
+  }
+  assert.match(run('clean', home).stdout, /no dotclaude v1 files/);
+});

@@ -17,7 +17,9 @@ Read the reports, then `plugins/`, `CLAUDE.md`, `bench/`, and the tests.
 3. **Improve** where `full` loses points. Read the replies and find out why. Choose the smallest thing that fixes the cause: often nothing, sometimes one sentence, rarely a skill, an agent, a hook, or a workflow. Claude already creates subagents when it sees fit; add a fixed one only if it beats that.
 4. **Extend the benchmark** when you know of realistic work where Claude alone falls short and no case covers it, for example a capability that a release adds. Put a new case in `bench/cases/`; do not touch existing ones. The prompt must read like a real request, the checks must follow from the prompt and its files, and the bare model must actually miss some.
 
-Delete files with `git rm`. Test each idea with `node bench/run.mjs --variants full,-<part> --cases <names>`. Do not add a part whose gain you have not measured. Scores of one or two runs are noisy, so repeat close calls with `--runs 4`.
+In the automatic run you cannot start the benchmark yourself: make the change, and you will get its scores and one chance to revise. On a person's computer, test each idea with `node bench/run.mjs --variants full,-<part> --cases <names>`, and repeat close calls with `--runs 4`. Either way, a part whose gain was not measured does not stay.
+
+Delete files with `git rm`, or `rm` for ones you just created.
 
 What only the harness can know or do is outside this contest: learned rules, picking up the last session, the summary instructions, the HUD, and updates. Change those only to repair them or because Claude Code now does the same.
 

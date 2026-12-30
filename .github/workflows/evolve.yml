@@ -43,14 +43,17 @@ jobs:
           node bench/run.mjs --variants bare,full,parts --runs 2 --out out/bench.json
       - name: Improve the harness
         if: steps.watch.outputs.relevant == 'true' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
-        env:
-          BASH_DEFAULT_TIMEOUT_MS: 1800000
-          BASH_MAX_TIMEOUT_MS: 1800000
         run: |
+          tools="Read,Glob,Grep,Edit,Write,WebFetch(domain:code.claude.com),Bash(node --test),Bash(node bench/steering.mjs *),Bash(git rm *),Bash(rm plugins/*),Bash(rm test/*),Bash(rm bench/cases/*)"
+          cp -R plugins/dotclaude "$RUNNER_TEMP/old"
           claude -p "Follow scripts/evolve-prompt.md. The release report is out/report.json and the benchmark is out/bench.json." \
-            --model opus --max-turns 150 --permission-mode dontAsk \
-            --allowedTools "Read,Glob,Grep,Edit,Write,WebFetch(domain:code.claude.com),Bash(node --test),Bash(node bench/run.mjs *),Bash(node bench/steering.mjs *),Bash(git rm *)" \
-            > out/summary.md
+            --model opus --max-turns 100 --permission-mode dontAsk --allowedTools "$tools" > out/summary.md
+          # Commands Claude runs do not get the login, so the benchmark of its change runs here, and Claude then settles the change.
+          if [ -n "$(git status --porcelain -- plugins bench/cases)" ]; then
+            node bench/run.mjs --variants "bare,$RUNNER_TEMP/old,full" --runs 3 --out out/candidate.json
+            claude --continue -p "Your change was measured: see out/candidate.json. \`full\` is the harness with your change, the path is the harness before it. Keep what paid off, undo what did not, and leave no trace of experiments. Then finish as scripts/evolve-prompt.md says." \
+              --model opus --max-turns 60 --permission-mode dontAsk --allowedTools "$tools" > out/summary.md
+          fi
           git checkout HEAD -- bench/holdout
       - id: pack
         if: steps.watch.outputs.relevant == 'true' && env.CLAUDE_CODE_OAUTH_TOKEN != ''

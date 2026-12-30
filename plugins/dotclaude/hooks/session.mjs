@@ -85,9 +85,10 @@ function notices() {
     next.updateNoticeAt = Date.now();
   }
 
-  if (existsSync(join(project, '.claude', 'dist', 'hooks', 'bridge.js')) && !state.legacy?.includes(project)) {
-    out.push('dotclaude: this project still has the v1 files, which run alongside v2. /dotclaude:doctor removes them.');
-    next.legacy = [...(state.legacy ?? []), project];
+  const old = [project, dirname(configDir)].find((dir) => existsSync(join(dir, '.claude', 'dist', 'hooks', 'bridge.js')) && !state.legacy?.includes(dir));
+  if (old) {
+    out.push(`dotclaude: v1 files are still in ${join(old, '.claude')} and run alongside v2. /dotclaude:doctor removes them.`);
+    next.legacy = [...(state.legacy ?? []), old];
   }
 
   const learned = readJson(join(dataDir, 'learned.json'));
