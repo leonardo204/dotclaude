@@ -81,7 +81,9 @@ test('legacy clean moves only v1 files and keeps the rest', () => {
   assert.ok(existsSync(join(base, 'agents/mine.md')));
   assert.ok(!existsSync(join(base, 'agents/ralph.md')));
   assert.ok(existsSync(join(base, '.dotclaude-v1-backup/agents/ralph.md')));
+  assert.equal(readFileSync(join(base, '.dotclaude-v1-backup/.gitignore'), 'utf8'), '*\n');
   assert.match(readFileSync(join(base, '.dotclaude-v1-backup/settings.json'), 'utf8'), /bridge\.js/);
+  assert.ok(!existsSync(join(base, 'dist')) && !existsSync(join(base, 'commands')));
   assert.equal(node(LEGACY, 'scan', root).stdout, '');
 });
 

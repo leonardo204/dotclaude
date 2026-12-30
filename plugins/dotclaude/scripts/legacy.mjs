@@ -2,7 +2,7 @@
 // Finds and removes dotclaude v1 files from projects, and from ~/.claude when given the home folder.
 //   legacy.mjs scan <dir>...            list projects that still have v1
 //   legacy.mjs clean <project> [--apply]  show the plan, or move the files to a backup
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -72,11 +72,15 @@ function clean(project, apply) {
   if (apply && existsSync(backup)) throw new Error(`${backup} already exists. Move it away first.`);
   console.log(`${project}${apply ? '' : ' (plan only, nothing changed)'}`);
 
+  if (apply) {
+    // The backup holds the v1 database, which has session history and was usually git-ignored at its old path.
+    mkdirSync(backup, { recursive: true });
+    writeFileSync(join(backup, '.gitignore'), '*\n');
+  }
   // Hooks go first: files without hooks are harmless, hooks without files fail every turn.
   for (const s of settings) {
     console.log(`  ${s.name}: remove ${s.removed} v1 hook/status line entries`);
     if (!apply) continue;
-    mkdirSync(backup, { recursive: true });
     cpSync(join(base, s.name), join(backup, s.name));
     writeFileSync(join(base, s.name), `${JSON.stringify(s.next, null, 2)}\n`);
   }
@@ -85,6 +89,10 @@ function clean(project, apply) {
     if (!apply) continue;
     mkdirSync(dirname(join(backup, f)), { recursive: true });
     renameSync(join(base, f), join(backup, f));
+  }
+  // Folders that are empty now. rmdir refuses any that still hold the user's files.
+  if (apply) for (const dir of new Set(files.map((f) => dirname(f)).concat('dist'))) {
+    if (dir !== '.') try { rmdirSync(join(base, dir)); } catch { /* in use or absent */ }
   }
   for (const path of isHome(project) ? [join(base, 'CLAUDE.md')] : [join(project, 'CLAUDE.md'), join(base, 'CLAUDE.md')]) {
     const lines = existsSync(path) ? readFileSync(path, 'utf8').split('\n').flatMap((line, i) => (V1_TEXT.test(line) ? [i + 1] : [])) : [];
