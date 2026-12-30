@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: '17 22 * * 0' # Monday 07:17 KST
   workflow_dispatch:
+    inputs:
+      from:
+        description: Review again everything after this Claude Code version (empty = the last one reviewed)
 concurrency: evolve
 permissions: {}
 
@@ -24,12 +27,14 @@ jobs:
     env:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - id: watch
-        run: mkdir -p out && node scripts/watch.mjs --out out/report.json
+        env:
+          FROM: ${{ inputs.from }}
+        run: mkdir -p out && node scripts/watch.mjs --out out/report.json ${FROM:+--from "$FROM"}
       - name: Measure the harness, and each part of it, against the bare model
         if: steps.watch.outputs.relevant == 'true' && env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: |
@@ -59,7 +64,7 @@ jobs:
             *) result=change ;;
           esac
           echo "result=$result" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.watch.outputs.relevant == 'true'
         with: { name: evolve, path: out }
 
@@ -76,11 +81,11 @@ jobs:
     defaults:
       run: { shell: bash }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: evolve, path: out }
       - run: git apply --index out/change.patch
       - run: node --test
@@ -103,11 +108,11 @@ jobs:
     env:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: evolve, path: out }
       - run: |
           npm install -g @anthropic-ai/claude-code@${{ needs.propose.outputs.to }}
@@ -122,7 +127,7 @@ jobs:
             --model opus --max-turns 40 --permission-mode dontAsk --setting-sources user \
             --allowedTools "Read,Glob,Grep,WebFetch(domain:code.claude.com)" | tee review.md
           tail -n 1 review.md | grep -qx 'VERDICT: APPROVE'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: review, path: review.md, if-no-files-found: ignore }
 
@@ -137,11 +142,11 @@ jobs:
     env:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: evolve, path: out }
       - name: Compare
         run: |
@@ -156,7 +161,7 @@ jobs:
             console.log(["", "| | 이전 | 변경 후 |", "|---|---|---|", `| 점수 | ${a.score} | ${b.score} |`, `| 과제당 비용 | $${a.cost} | $${b.cost} |`,
               ...Object.keys(b.cases).map((k) => `| ${k} | ${a.cases[k].score} | ${b.cases[k].score} |`)].join("\n"))' >> gate.md
           exit "${failed:-0}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: bench, path: gate.md, if-no-files-found: ignore }
 
@@ -175,8 +180,8 @@ jobs:
       PASSED: ${{ needs.propose.result == 'success' && needs.check.result == 'success' && needs.judge.result == 'success' && needs.bench.result == 'success' }}
       AUTO_MERGE: ${{ vars.AUTO_MERGE }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { path: artifacts }
       - name: Commit the change
         if: env.RESULT == 'change' || env.RESULT == 'reviewed'
